@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.env
+.env.*
+!.env.example
+*.log
+state.json
+*.sqlite3
+*.db
+models/*.pt
+models/*.pth
+models/*.onnx
+training/checkpoints/

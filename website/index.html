@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess960 Arena</title>
+
+<style>
+:root {
+    --page: #302e2b;
+    --panel: #262421;
+    --panel-border: #45423e;
+    --green: #81b64c;
+    --green-hover: #95c95d;
+    --light-square: #eeeed2;
+    --dark-square: #769656;
+    --text: #f4f4f4;
+    --muted: #aaa69f;
+    --gold: #f3c969;
+    --danger: #e53935;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+header {
+    min-height: 72px;
+    padding: 18px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.logo {
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+.logo span { color: var(--green); }
+
+.beta-label {
+    color: var(--green);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.container {
+    width: min(1250px, 100%);
+    margin: 26px auto;
+    padding: 15px;
+    display: grid;
+    grid-template-columns: minmax(280px, 650px) minmax(250px, 1fr);
+    align-items: start;
+    gap: 26px;
+}
+
+.game-area { min-width: 0; }
+
+#status {
+    min-height: 28px;
+    margin: 0 0 14px;
+    color: var(--green);
+    font-size: 17px;
+    font-weight: 800;
+}
+
+#status.check-warning { color: #ff7777; }
+
+#status.game-over {
+    padding: 13px 15px;
+    color: var(--gold);
+    background: rgba(243, 201, 105, .10);
+    border: 1px solid rgba(243, 201, 105, .5);
+    border-radius: 9px;
+    text-align: center;
+}
+
+.board {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    border: 6px solid #262421;
+    border-radius: 5px;
+    overflow: hidden;
+    box-shadow: 0 9px 28px rgba(0,0,0,.32);
+    touch-action: manipulation;
+}
+
+.square {
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.square.light { background: var(--light-square); }
+.square.dark { background: var(--dark-square); }
+
+.square:hover { filter: brightness(1.06); }
+
+.square.selected {
+    background: #f6f669 !important;
+}
+
+.square.last-move {
+    background-image: linear-gradient(rgba(246, 246, 105, .35), rgba(246, 246, 105, .35));
+}
+
+.square.target::after {
+    content: "";
+    width: 23%;
+    height: 23%;
+    border-radius: 50%;
+    background: rgba(25, 35, 20, .42);
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.square.capture::after {
+    content: "";
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    border: 5px solid rgba(25, 35, 20, .48);
+    background: transparent;
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.piece {
+    position: relative;
+    z-index: 1;
+    display: inline-block;
+    line-height: 1;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif;
+    font-size: clamp(30px, 6.4vw, 62px);
+    user-select: none;
+    pointer-events: none;
+    transform-origin: center;
+}
+
+.piece.white-piece {
+    color: #fffdf4;
+    -webkit-text-stroke: 1.15px #34362c;
+    paint-order: stroke fill;
+    text-shadow: 0 2px 3px rgba(0,0,0,.62);
+}
+
+.piece.black-piece {
+    color: #171916;
+    -webkit-text-stroke: .45px #e7e5d0;
+    paint-order: stroke fill;
+    text-shadow: 0 2px 3px rgba(0,0,0,.28);
+}
+
+.piece-moving {
+    will-change: transform;
+    animation: piece-slide 380ms cubic-bezier(.18,.72,.25,1) both;
+}
+
+@keyframes piece-slide {
+    from { transform: translate(var(--move-x), var(--move-y)); }
+    to { transform: translate(0, 0); }
+}
+
+/* The king belonging to the side whose turn it is is highlighted in check. */
+.square.in-check {
+    background: #d83b35 !important;
+    box-shadow: inset 0 0 0 4px #ffaaa5, inset 0 0 22px rgba(90,0,0,.58);
+    animation: check-pulse 700ms ease-in-out infinite alternate;
+}
+
+@keyframes check-pulse {
+    from { filter: brightness(.96); }
+    to { filter: brightness(1.22); }
+}
+
+.panel {
+    padding: 22px;
+    align-self: start;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 11px;
+    box-shadow: 0 5px 18px rgba(0,0,0,.16);
+}
+
+.panel h2 { margin: 0 0 18px; }
+.panel h3 { margin: 22px 0 10px; }
+
+label {
+    display: block;
+    margin: 12px 0 6px;
+    color: #ddd9d1;
+    font-size: 14px;
+}
+
+button, input, select { font: inherit; }
+
+.action {
+    min-height: 42px;
+    padding: 11px 13px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--green);
+    color: white;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background .15s ease, transform .15s ease;
+}
+
+.action:hover { background: var(--green-hover); }
+.action:active { transform: translateY(1px); }
+.action:disabled { opacity: .55; cursor: not-allowed; }
+
+.action.secondary {
+    background: #45423e;
+    color: white;
+}
+.action.secondary:hover { background: #57534e; }
+
+.full-width { width: 100%; }
+
+input, select {
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+    margin: 7px 0 13px;
+    background: #302e2b;
+    color: white;
+    border: 1px solid #625e56;
+    border-radius: 6px;
+}
+
+input:focus, select:focus {
+    outline: 2px solid var(--green);
+    border-color: var(--green);
+}
+
+#difficulty-description {
+    margin-top: -5px;
+    margin-bottom: 12px;
+    color: var(--muted);
+}
+
+.controls {
+    display: flex;
+    gap: 8px;
+    margin: 13px 0;
+}
+.controls button { flex: 1; }
+
+#move-list {
+    min-height: 75px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 12px;
+    background: #302e2b;
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    line-height: 1.9;
+    color: #e9e6df;
+    font-variant-numeric: tabular-nums;
+}
+
+.move-row {
+    display: grid;
+    grid-template-columns: 36px 1fr 1fr;
+    gap: 8px;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+.move-row:nth-child(even) { background: rgba(255,255,255,.035); }
+.move-number { color: var(--muted); }
+.info {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#error {
+    min-height: 18px;
+    margin-top: 10px;
+    color: #ff8585;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.api-link { color: var(--green); }
+
+footer {
+    padding: 24px;
+    margin-top: 26px;
+    border-top: 1px solid var(--panel-border);
+    text-align: center;
+    color: #aaa69f;
+    font-size: 13px;
+}
+
+/* Checkmate / game-over dialog */
+.gameover-overlay,
+.brilliant-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(5,7,10,.82);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .22s ease, visibility .22s ease;
+}
+
+.gameover-overlay.show,
+.brilliant-overlay.show {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.gameover-card {
+    width: min(420px, 100%);
+    padding: 30px 26px;
+    text-align: center;
+    background: linear-gradient(145deg, #302e2b, #191816);
+    border: 1px solid rgba(243,201,105,.65);
+    border-radius: 16px;
+    box-shadow: 0 0 42px rgba(0,0,0,.45);
+    transform: translateY(12px) scale(.97);
+    transition: transform .22s ease;
+}
+.gameover-overlay.show .gameover-card {
+    transform: translateY(0) scale(1);
+}
+.gameover-icon { font-size: 44px; color: var(--gold); }
+.gameover-title {
+    margin: 8px 0;
+    color: var(--gold);
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 1px;
+}
+.gameover-message { margin: 0 0 22px; color: #eee; }
+
+/* Brilliant move overlay. It only appears when the server marks a move as brilliant. */
+.brilliant-overlay { z-index: 10001; }
+.brilliant-card {
+    width: min(520px, 100%);
+    padding: 34px 25px;
+    text-align: center;
+    background: radial-gradient(circle at center, #3b321d, #151512 72%);
+    border: 2px solid #e8bd51;
+    border-radius: 20px;
+    box-shadow: 0 0 35px rgba(255,190,40,.4), 0 0 100px rgba(255,180,20,.18);
+    transform: scale(.72);
+}
+.brilliant-overlay.show .brilliant-card {
+    animation: brilliant-pop 2.15s cubic-bezier(.2,.8,.2,1) both;
+}
+.brilliant-star {
+    color: #ffda70;
+    font-size: 62px;
+    text-shadow: 0 0 22px #e6a72e;
+    animation: star-spin 1.4s ease-out both;
+}
+.brilliant-title {
+    margin-top: 5px;
+    color: #ffdc76;
+    font-size: clamp(30px, 7vw, 44px);
+    font-weight: 1000;
+    letter-spacing: 4px;
+    text-shadow: 0 0 20px #e6a72e;
+}
+.brilliant-caption {
+    margin-top: 12px;
+    color: white;
+    letter-spacing: 2px;
+    font-size: 12px;
+}
+@keyframes brilliant-pop {
+    0% { transform: scale(.72); }
+    18% { transform: scale(1.06); }
+    30%, 78% { transform: scale(1); }
+    100% { transform: scale(.94); }
+}
+@keyframes star-spin {
+    from { transform: rotate(-90deg) scale(.3); }
+    to { transform: rotate(0) scale(1); }
+}
+
+@media (max-width: 800px) {
+    .container {
+        grid-template-columns: minmax(0, 1fr);
+        width: min(680px, 100%);
+        margin: 12px auto;
+        gap: 18px;
+    }
+    .panel { padding: 17px; }
+    .piece { font-size: clamp(27px, 9vw, 58px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+    }
+}
+</style>
+</head>
+
+<body>
+<header>
+    <div class="logo">CHESS<span>960</span> ARENA</div>
+    <div class="beta-label">BETA VERSION</div>
+</header>
+
+<main class="container">
+    <section class="game-area">
+        <div id="status" aria-live="polite">Connecting...</div>
+        <div id="board" class="board" aria-label="Chessboard"></div>
+    </section>
+
+    <aside class="panel">
+        <h2>Game Controls</h2>
+
+        <label for="position">Chess960 Position (0–959)</label>
+        <input id="position" type="number" min="0" max="959" value="518">
+
+        <label for="player-color">Choose Your Color</label>
+        <select id="player-color">
+            <option value="white">Play as White</option>
+            <option value="black">Play as Black</option>
+            <option value="random">Random Color</option>
+        </select>
+
+        <label for="ai-difficulty">AI Difficulty</label>
+        <select id="ai-difficulty" onchange="updateDifficultyDescription()">
+            <option value="1">Level 1 — Beginner (random legal moves)</option>
+            <option value="2">Level 2 — Easy</option>
+            <option value="3" selected>Level 3 — Good</option>
+            <option value="4">Level 4 — Master</option>
+            <option value="5">Level 5 — Grandmaster (Maximum)</option>
+        </select>
+        <div id="difficulty-description" class="info" aria-live="polite">
+            Good: search depth 2. Choose a level to change the AI strength.
+        </div>
+
+        <button class="action full-width" id="new-game-button" type="button" onclick="newGame()">
+            New Game
+        </button>
+        <button class="action secondary full-width" id="random-game-button" type="button"
+                style="margin-top:8px" onclick="randomGame()">
+            🎲 New Random Chess960 Game
+        </button>
+
+        <div class="controls">
+            <button class="action secondary" type="button" onclick="undoMove()">Undo</button>
+        </div>
+
+        <h3>Move History</h3>
+        <div id="move-list">No moves yet.</div>
+
+        <h3>Game Information</h3>
+        <div id="fen" class="info"></div>
+        <div id="error" role="alert"></div>
+
+        <hr style="border-color:#45423e; margin:20px 0">
+        <p style="color:#aaa69f;font-size:13px;line-height:1.5">
+            Chess960 AI opponent · Search engine
+        </p>
+        <a class="api-link" href="/docs">API Documentation</a>
+    </aside>
+</main>
+
+<footer>Chess960 Arena · Built with our own Chess960 engine</footer>
+
+<div id="gameover-overlay" class="gameover-overlay" role="dialog" aria-modal="true"
+     aria-labelledby="gameover-title">
+    <div class="gameover-card">
+        <div class="gameover-icon">♛</div>
+        <div id="gameover-title" class="gameover-title">GAME OVER</div>
+        <p id="gameover-message" class="gameover-message"></p>
+        <button class="action full-width" type="button" onclick="newGame()">New Game</button>
+    </div>
+</div>
+
+<div id="brilliant-overlay" class="brilliant-overlay" aria-live="assertive">
+    <div class="brilliant-card">
+        <div class="brilliant-star">✦</div>
+        <div class="brilliant-title">BRILLIANT!</div>
+        <div class="brilliant-caption">A BRILLIANT SACRIFICE</div>
+    </div>
+</div>
+
+<script>
+"use strict";
+
+let game = null;
+let selected = null;
+let boardMap = {};
+let playerColor = "white";
+let isAIThinking = false;
+let moveToAnimate = null;
+let lastGameOverKey = null;
+
+const files = "abcdefgh";
+
+/*
+ * Use solid chess glyphs for both sides. CSS gives White an ivory fill
+ * with a dark outline and Black a dark fill, so both remain visible.
+ */
+const pieces = {
+    K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟",
+    k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
+};
+
+function showError(message) {
+    const element = document.getElementById("error");
+    if (element) element.textContent = message || "";
+}
+
+function updateDifficultyDescription() {
+    const select = document.getElementById("ai-difficulty");
+    const description = document.getElementById("difficulty-description");
+    if (!select || !description) return;
+
+    const descriptions = {
+        1: "Beginner: chooses a random legal move. Very weak and unpredictable.",
+        2: "Easy: searches 1 move ahead. Makes basic choices but misses many tactics.",
+        3: "Good: searches 2 moves ahead. Balanced default difficulty.",
+        4: "Master: searches 3 moves ahead. Stronger tactical and positional choices.",
+        5: "Maximum: searches 4 moves ahead. The strongest current search setting."
+    };
+
+    description.textContent = descriptions[Number(select.value)] || descriptions[3];
+}
+
+function parseFEN(fen) {
+    const placement = String(fen || "").split(" ")[0];
+    const rows = placement.split("/");
+    const map = {};
+
+    if (rows.length !== 8) {
+        throw new Error("The server returned an invalid FEN position.");
+    }
+
+    for (let row = 0; row < 8; row++) {
+        let file = 0;
+
+        for (const char of rows[row]) {
+            if (/[1-8]/.test(char)) {
+                file += Number(char);
+            } else {
+                if (file > 7) throw new Error("Invalid FEN rank.");
+                map[files[file] + (8 - row)] = char;
+                file++;
+            }
+        }
+    }
+
+    return map;
+}
+
+function getBoardPosition(square) {
+    const file = files.indexOf(square[0]);
+    const rank = Number(square[1]);
+
+    if (file < 0 || rank < 1 || rank > 8) {
+        return null;
+    }
+
+    if (playerColor === "white") {
+        return { row: 8 - rank, col: file };
+    }
+
+    return { row: rank - 1, col: 7 - file };
+}
+
+function getLastMoveForAnimation(currentGame) {
+    const history = currentGame && Array.isArray(currentGame.history)
+        ? currentGame.history
+        : [];
+
+    if (!history.length) return null;
+
+    const last = history[history.length - 1];
+    const uci = last && last.uci ? String(last.uci) : "";
+
+    // Chess960 castling UCI can point to the rook's starting square.
+    // Skip the simple one-piece animation for castling to avoid a false path.
+    const san = last && last.san ? String(last.san) : "";
+    if (san.includes("O-O")) return null;
+
+    return /^[a-h][1-8][a-h][1-8][qrbnQRBN]?$/.test(uci) ? uci : null;
+}
+
+function updateGameStatus() {
+    if (!game || !game.status) return;
+
+    const statusElement = document.getElementById("status");
+    const status = game.status;
+    statusElement.classList.remove("game-over", "check-warning");
+
+    const legalCount = Number(status.legal_move_count);
+    const isCheckmate = Boolean(
+        status.game_over &&
+        status.in_check &&
+        Number.isFinite(legalCount) &&
+        legalCount === 0
+    );
+
+    if (isCheckmate) {
+        const winner = game.turn === "White" ? "BLACK" : "WHITE";
+        statusElement.textContent = "CHECKMATE — " + winner + " WINS!";
+        statusElement.classList.add("game-over");
+    } else if (status.game_over) {
+        statusElement.textContent = "GAME OVER — DRAW";
+        statusElement.classList.add("game-over");
+    } else if (status.in_check) {
+        statusElement.textContent = game.turn.toUpperCase() + " IS IN CHECK!";
+        statusElement.classList.add("check-warning");
+    } else if (isAIThinking) {
+        statusElement.textContent = "AI IS THINKING...";
+    } else if (String(game.turn).toLowerCase() === playerColor) {
+        statusElement.textContent = "YOUR TURN (" + game.turn + ")";
+    } else {
+        statusElement.textContent = "AI TO MOVE (" + game.turn + ")";
+    }
+
+    updateGameOverOverlay(isCheckmate);
+}
+
+function updateGameOverOverlay(isCheckmate) {
+    const overlay = document.getElementById("gameover-overlay");
+    const title = document.getElementById("gameover-title");
+    const message = document.getElementById("gameover-message");
+
+    if (!game || !game.status || !game.status.game_over) {
+        overlay.classList.remove("show");
+        lastGameOverKey = null;
+        return;
+    }
+
+    const historyLength = Array.isArray(game.history) ? game.history.length : 0;
+    const key = String(game.game_id || "") + ":" + historyLength + ":" + String(game.status.result);
+
+    if (key === lastGameOverKey) return;
+    lastGameOverKey = key;
+
+    if (isCheckmate) {
+        const winner = game.turn === "White" ? "Black" : "White";
+        title.textContent = "CHECKMATE!";
+        message.textContent = winner + " wins. The king has no legal escape.";
+    } else {
+        title.textContent = "GAME OVER";
+        const result = String(game.status.result || "");
+        message.textContent = result === "1/2-1/2"
+            ? "The game is a draw."
+            : "The game has ended. Result: " + (result || "Draw");
+    }
+
+    overlay.classList.add("show");
+}
+
+function renderHistory() {
+    const container = document.getElementById("move-list");
+    container.innerHTML = "";
+
+    const history = game && Array.isArray(game.history) ? game.history : [];
+    if (!history.length) {
+        container.textContent = "No moves yet.";
+        return;
+    }
+
+    for (let i = 0; i < history.length; i += 2) {
+        const white = history[i];
+        const black = history[i + 1];
+
+        const row = document.createElement("div");
+        row.className = "move-row";
+
+        const number = document.createElement("span");
+        number.className = "move-number";
+        number.textContent = (Math.floor(i / 2) + 1) + ".";
+
+        const whiteMove = document.createElement("span");
+        whiteMove.textContent = white && white.san ? white.san : "";
+
+        const blackMove = document.createElement("span");
+        blackMove.textContent = black && black.san ? black.san : "";
+
+        row.append(number, whiteMove, blackMove);
+        container.appendChild(row);
+    }
+
+    container.scrollTop = container.scrollHeight;
+}
+
+function renderBoard() {
+    if (!game || !game.fen) return;
+
+    boardMap = parseFEN(game.fen);
+
+    const board = document.getElementById("board");
+    board.innerHTML = "";
+
+    const animationMove = moveToAnimate;
+    moveToAnimate = null; // Consume the animation once; don't replay it on later renders.
+
+    const legalMoves = Array.isArray(game.legal_moves) ? game.legal_moves : [];
+    const legalFrom = selected
+        ? legalMoves.filter(move => move.slice(0, 2) === selected)
+        : [];
+
+    const ranks = playerColor === "white"
+        ? [8, 7, 6, 5, 4, 3, 2, 1]
+        : [1, 2, 3, 4, 5, 6, 7, 8];
+
+    const fileOrder = playerColor === "white"
+        ? [0, 1, 2, 3, 4, 5, 6, 7]
+        : [7, 6, 5, 4, 3, 2, 1, 0];
+
+    const checkedKing = game.status && game.status.in_check
+        ? (game.turn === "White" ? "K" : "k")
+        : null;
+
+    for (const rank of ranks) {
+        for (const fileIndex of fileOrder) {
+            const square = files[fileIndex] + rank;
+            const piece = boardMap[square];
+
+            // Create the square before adding any state classes to it.
+            const cell = document.createElement("button");
+            cell.type = "button";
+            cell.className = "square " + ((rank + fileIndex) % 2 === 0 ? "light" : "dark");
+            cell.dataset.square = square;
+            cell.setAttribute("aria-label", square + (piece ? " " + piece : " empty"));
+
+            if (square === selected) cell.classList.add("selected");
+
+            if (legalFrom.some(move => move.slice(2, 4) === square)) {
+                cell.classList.add(piece ? "capture" : "target");
+            }
+
+            if (checkedKing && piece === checkedKing) {
+                cell.classList.add("in-check");
+            }
+
+            if (piece) {
+                const span = document.createElement("span");
+                const isWhitePiece = piece === piece.toUpperCase();
+
+                span.className = "piece " + (isWhitePiece ? "white-piece" : "black-piece");
+                span.textContent = pieces[piece] || "";
+
+                if (
+                    animationMove &&
+                    animationMove.length >= 4 &&
+                    animationMove.slice(2, 4) === square
+                ) {
+                    const from = getBoardPosition(animationMove.slice(0, 2));
+                    const to = getBoardPosition(square);
+
+                    if (from && to) {
+                        const squareSize = board.clientWidth / 8;
+                        span.style.setProperty("--move-x", ((from.col - to.col) * squareSize) + "px");
+                        span.style.setProperty("--move-y", ((from.row - to.row) * squareSize) + "px");
+                        span.classList.add("piece-moving");
+                    }
+                }
+
+                cell.appendChild(span);
+            }
+
+            cell.addEventListener("click", () => clickSquare(square));
+            board.appendChild(cell);
+        }
+    }
+
+    updateGameStatus();
+    renderHistory();
+
+    const fenElement = document.getElementById("fen");
+    if (fenElement) fenElement.textContent = "FEN: " + game.fen;
+}
+
+function maybeShowBrilliantAnimation(data) {
+    /*
+     * The browser must not guess that a sacrifice is brilliant.
+     * The backend must explicitly classify it as a sound brilliant sacrifice.
+     * Expected optional response field:
+     * { move_quality: { sacrifice: true, brilliant: true } }
+     */
+    const quality = data && data.move_quality;
+    if (!quality || quality.sacrifice !== true || quality.brilliant !== true) {
+        return;
+    }
+
+    const overlay = document.getElementById("brilliant-overlay");
+    overlay.classList.remove("show");
+    void overlay.offsetWidth;
+    overlay.classList.add("show");
+}
+
+async function readApiResponse(response, fallbackMessage) {
+    let data;
+    try {
+        data = await response.json();
+    } catch {
+        throw new Error(fallbackMessage || "The server returned an unreadable response.");
+    }
+
+    if (!response.ok) {
+        const detail = data && (data.detail || data.message);
+        throw new Error(detail || fallbackMessage || "Request failed.");
+    }
+
+    return data;
+}
+
+async function newGame() {
+    showError("");
+
+    const positionInput = document.getElementById("position");
+    const number = Number(positionInput.value);
+
+    if (!Number.isInteger(number) || number < 0 || number > 959) {
+        showError("Enter a Chess960 position from 0 to 959.");
+        return;
+    }
+
+    const selectedColor = document.getElementById("player-color").value;
+    playerColor = selectedColor === "random"
+        ? (Math.random() < 0.5 ? "white" : "black")
+        : selectedColor;
+
+    isAIThinking = false;
+    selected = null;
+    moveToAnimate = null;
+    lastGameOverKey = null;
+
+    document.getElementById("gameover-overlay").classList.remove("show");
+    document.getElementById("brilliant-overlay").classList.remove("show");
+    document.getElementById("status").textContent = "Connecting...";
+    document.getElementById("status").classList.remove("game-over", "check-warning");
+
+    try {
+        const response = await fetch("/api/games", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ position_number: number })
+        });
+
+        game = await readApiResponse(response, "Could not create a new game.");
+        renderBoard();
+
+        // If the human chose Black, White (the AI) makes the first move.
+        if (playerColor === "black" && !game.status.game_over) {
+            await makeAIMove();
+        }
+    } catch (error) {
+        game = null;
+        document.getElementById("status").textContent = "CONNECTION FAILED";
+        showError(error.message);
+    }
+}
+
+async function randomGame() {
+    const randomPosition = Math.floor(Math.random() * 960);
+    document.getElementById("position").value = randomPosition;
+    await newGame();
+}
+
+async function clickSquare(square) {
+    if (
+        !game ||
+        game.status.game_over ||
+        isAIThinking ||
+        String(game.turn).toLowerCase() !== playerColor
+    ) {
+        return;
+    }
+
+    showError("");
+
+    const piece = boardMap[square];
+    const isWhite = piece ? piece === piece.toUpperCase() : false;
+    const isCurrentPlayer = piece && (
+        (game.turn === "White" && isWhite) ||
+        (game.turn === "Black" && !isWhite)
+    );
+
+    if (selected) {
+        const candidates = game.legal_moves.filter(
+            move => move.slice(0, 2) === selected && move.slice(2, 4) === square
+        );
+
+        if (candidates.length) {
+            let move = candidates[0];
+
+            if (candidates.length > 1) {
+                const promotion = prompt(
+                    "Promote to: q (queen), r (rook), b (bishop), n (knight)",
+                    "q"
+                );
+
+                if (!promotion) return;
+
+                move = candidates.find(move => move[4] === promotion.toLowerCase());
+                if (!move) {
+                    showError("Invalid promotion choice.");
+                    return;
+                }
+            }
+
+            await playMove(move);
+            return;
+        }
+    }
+
+    selected = isCurrentPlayer ? square : null;
+    renderBoard();
+}
+
+async function playMove(uci) {
+    if (!game || isAIThinking) return;
+
+    try {
+        const response = await fetch(`/api/games/${game.game_id}/moves`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ uci })
+        });
+
+        const data = await readApiResponse(response, "Your move could not be played.");
+
+        game = data;
+        selected = null;
+        moveToAnimate = getLastMoveForAnimation(game);
+        maybeShowBrilliantAnimation(data);
+        renderBoard();
+
+        // Let the player's move animation finish before asking the AI to move.
+        if (!game.status.game_over && String(game.turn).toLowerCase() !== playerColor) {
+            await new Promise(resolve => setTimeout(resolve, 390));
+            await makeAIMove();
+        }
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+async function makeAIMove() {
+    if (!game || game.status.game_over || isAIThinking) return;
+
+    isAIThinking = true;
+    selected = null;
+    renderBoard();
+    showError("");
+
+    try {
+        const difficultySelect = document.getElementById("ai-difficulty");
+        const difficulty = difficultySelect ? Number(difficultySelect.value) : 3;
+        let response;
+
+        if (difficulty === 1) {
+            // Level 1: deliberately weak, but always chooses a legal move.
+            const legalMoves = Array.isArray(game.legal_moves) ? game.legal_moves : [];
+            if (!legalMoves.length) {
+                throw new Error("The game has no legal moves available.");
+            }
+
+            const randomMove = legalMoves[Math.floor(Math.random() * legalMoves.length)];
+            response = await fetch(`/api/games/${game.game_id}/moves`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ uci: randomMove })
+            });
+        } else {
+            // Levels 2–5 map to the backend's supported search depths 1–4.
+            // This matches the current AIRequest depth limit (maximum 4).
+            const depth = difficulty - 1;
+            response = await fetch(`/api/games/${game.game_id}/ai-move`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ depth })
+            });
+        }
+
+        const data = await readApiResponse(response, "The AI could not make a move.");
+
+        game = data;
+        moveToAnimate = getLastMoveForAnimation(game);
+        maybeShowBrilliantAnimation(data);
+    } catch (error) {
+        showError(error.message);
+    } finally {
+        isAIThinking = false;
+        renderBoard();
+    }
+}
+
+async function undoMove() {
+    if (!game || isAIThinking) return;
+
+    try {
+        const shouldUndoFullTurn = Array.isArray(game.history) && game.history.length >= 2;
+
+        let response = await fetch(`/api/games/${game.game_id}/undo`, {
+            method: "POST"
+        });
+        let data = await readApiResponse(response, "Undo failed.");
+        game = data;
+
+        // Once both sides have moved, undo the AI reply and the human move.
+        if (shouldUndoFullTurn && Array.isArray(game.history) && game.history.length > 0) {
+            response = await fetch(`/api/games/${game.game_id}/undo`, {
+                method: "POST"
+            });
+            data = await readApiResponse(response, "Undo failed.");
+            game = data;
+        }
+
+        selected = null;
+        moveToAnimate = null;
+        lastGameOverKey = null;
+        document.getElementById("gameover-overlay").classList.remove("show");
+        renderBoard();
+        showError("");
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+// Initialize the difficulty description and start a game when the page loads.
+updateDifficultyDescription();
+newGame();
+</script>
+</body>
+</html>
